@@ -8,6 +8,13 @@
 > cat /sys/devices/system/cpu/cpufreq/policy0/scaling_driver
 > ```
 
+<p align="center">
+  <a href="https://sonarcloud.io/summary/new_code?id=TaliskerMan_turbomod"><img src="https://sonarcloud.io/api/project_badges/measure?project=TaliskerMan_turbomod&metric=alert_status" alt="Quality Gate Status"></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=TaliskerMan_turbomod"><img src="https://sonarcloud.io/api/project_badges/measure?project=TaliskerMan_turbomod&metric=security_rating" alt="Security Rating"></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=TaliskerMan_turbomod"><img src="https://sonarcloud.io/api/project_badges/measure?project=TaliskerMan_turbomod&metric=reliability_rating" alt="Reliability Rating"></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=TaliskerMan_turbomod"><img src="https://sonarcloud.io/api/project_badges/measure?project=TaliskerMan_turbomod&metric=sqale_rating" alt="Maintainability Rating"></a>
+</p>
+
 ## Why Turbomod Exists
 
 Daergi was a GUI app for the same job. Keeping it safe meant locking down its privileged helper to avoid a local privilege escalation (LPE) surface. A plain shell script run under `sudo` reaches the same result with far less moving machinery — no setuid binary and no polkit helper to secure — so Turbomod replaced the GUI. The reduced attack surface, not the loss of the GUI, is the point.
