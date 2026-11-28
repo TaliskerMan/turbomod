@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-11-27
+### Added
+- **Local Diagnostic Logging (`CP-Logging`):** Added CR/LF-sanitized, symlink-safe, `0600` owner-only, 5 MiB size-rotated local diagnostic logging (`/var/log/turbomod/turbomod.log` for root invocations and `${XDG_STATE_HOME:-~/.local/state}/turbomod/turbomod.log` for unprivileged invocations, overridable via `TURBOMOD_LOG_PATH` in tests).
+- **Reproducible Debian & `~/NOBuilds` Release Builder (`build_release.sh`):** Added non-root 64-bit `.deb` packaging (`turbomod_1.1.3_amd64.deb`), CycloneDX SBOM generation (`Audit/SBOM-Linux.json`), GPG signing (`chuck@nordheim.online`), SHA-512/SHA-256 checksum manifests, and `~/NOBuilds/` staging per `L-DEB-Packaging` and `L-Release`.
+- **Expanded BATS Suite:** Added 3 new BATS unit tests (`21 / 21` total) verifying `0600` log permissions, CR/LF log-injection sanitization, and symlink clobber rejection.
+
+### Changed
+- **Documentation & User Guide Refresh:** Updated `README.md`, `packaging/turbomod.1`, `docs/guide/Turbomod_User_Guide.md`, `docs/Turbomod_User_Guide.pdf`, and `https://nordheim.online/turbomod/` for `v1.1.3`, documenting `.deb` checksum/GPG verification alongside `install.sh` and rolling up all `1.1.2` SonarQube Cloud and Snyk security fixes into an official GitHub Release.
+
 ## [1.1.2] - 2026-11-15
 ### Security & Hardening
 - **SonarQube Cloud & Jira Remediation (`TaliskerMan_turbomod`):** Remediated all 10 SonarQube Cloud findings across `docs/guide/build_guide.js` (`2 × jssecurity:S8707` Path Traversal), `install.sh` (`shell:S131` default case, `5 × shell:S7688` `[[ ... ]]`), and `release.sh` (`2 × shell:S7688` `[[ ... ]]`), plus hardened `turbomod` and `packaging/turbomod.bash-completion` (`0` `shellcheck` warnings).

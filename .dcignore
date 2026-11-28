@@ -1,4 +1,9 @@
 Audit/
+artifacts/
+build/
+dist/
+coverage/
 preso/
 docs/*.pdf
+docs/guide/node_modules/
 .scannerwork/

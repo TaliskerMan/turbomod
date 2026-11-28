@@ -5,3 +5,9 @@
 *~
 *.swp
 preso/
+artifacts/
+build/
+dist/
+coverage/
+docs/guide/node_modules/
+*.deb

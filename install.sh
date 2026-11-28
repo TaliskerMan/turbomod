@@ -4,7 +4,9 @@
 # Project: turbomod
 # Purpose: Install turbomod, its man page, bash completion, and the optional
 #          systemd boot-persistence unit.
-# Updated: 2026-11-15
+# Updated: 2026-11-27
+# Change Comment (2026-11-27, v1.1.3, CP-Comments / CP-ChangeComments):
+# Added explicit docstring header to uninstall() per Nordheim function comment policy.
 #
 # Usage:
 #   sudo ./install.sh                          # install under /usr/local
@@ -48,6 +50,8 @@ if [[ -z "${DESTDIR}" && "${EUID}" -ne 0 ]]; then
     exit 1
 fi
 
+# Disables the optional boot service and removes installed turbomod files under
+# the configured PREFIX while leaving /etc/turbomod user state untouched.
 uninstall() {
     echo "Removing turbomod..."
     systemctl disable "${RESTORE_UNIT_NAME}" 2>/dev/null || true

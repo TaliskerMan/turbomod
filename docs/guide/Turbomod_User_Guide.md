@@ -1,6 +1,6 @@
 title: Turbomod
 subtitle: Installation and User Guide
-version: 1.1.2
+version: 1.1.3
 platforms: Linux (Intel CPUs with intel_pstate)
 ## About Turbomod
 
@@ -31,13 +31,28 @@ If it prints `intel_pstate` (or `intel_cpufreq`, the same driver in passive mode
 
 | | |
 |---|---|
-| Operating system | Any Linux distribution with `bash` |
+| Operating system | Any Linux distribution with `bash` (`.deb` package for 64-bit Debian / Ubuntu / Pop!_OS) |
 | Processor | Intel, `intel_pstate` driver |
 | Optional | `systemd` (to keep your choice after a reboot) |
 
 ## Installing Turbomod
 
-1. Get the Turbomod source: clone the repository, or on the GitHub release page download **Source code (tar.gz)** and extract it. Open a terminal in that folder. (Don't use the individual files attached to a release for installing: they are flat copies, and `install.sh` needs the `packaging/` folder.)
+### Option 1: Signed Debian Package (`.deb`, Recommended on Debian / Ubuntu / Pop!_OS)
+
+Download `turbomod_1.1.3_amd64.deb`, `turbomod_1.1.3_amd64.deb.sha512`, `turbomod_1.1.3_amd64.deb.asc`, and `chuck_pubkey.asc` from the GitHub Releases page, verify the checksum and GPG detached signature, and install with `apt`:
+
+```
+sha512sum -c turbomod_1.1.3_amd64.deb.sha512
+gpg --import chuck_pubkey.asc
+gpg --verify turbomod_1.1.3_amd64.deb.asc turbomod_1.1.3_amd64.deb
+sudo apt install ./turbomod_1.1.3_amd64.deb
+```
+
+The `.deb` installs `/usr/bin/turbomod`, the `man turbomod` manual page, bash tab completion, and the optional (disabled) `/etc/systemd/system/turbomod-restore.service` boot unit. Remove it anytime with `sudo apt remove turbomod`.
+
+### Option 2: Install from Source (`install.sh`)
+
+1. Get the Turbomod source: clone the repository, or on the GitHub release page download `turbomod_source.tar.gz` and extract it. Open a terminal in that folder.
 2. Optionally, check the files against the signed checksums shipped in `Audit/`:
 
 ```
@@ -65,7 +80,7 @@ To install somewhere other than `/usr/local`, set `PREFIX`, for example `sudo PR
 
 **Manual install** (just the command): `chmod +x turbomod && sudo cp turbomod /usr/local/bin/`.
 
-### Uninstalling
+### Uninstalling Source Installs
 
 ```
 sudo ./install.sh --uninstall
@@ -83,8 +98,8 @@ This removes the command, man page, completion and boot service. Your saved sett
 | `sudo turbomod disable --persist` | Turns it off and saves that for the boot service to re-apply | Yes |
 | `sudo turbomod enable --persist` | Turns it on and saves that for the boot service to re-apply | Yes |
 | `sudo turbomod restore` | Re-applies the saved setting (used at boot) | Yes |
-| `turbomod --help` | Usage | No |
-| `turbomod --version` | Version | No |
+| `turbomod --help` (`-h`) | Usage | No |
+| `turbomod --version` (`-v`) | Version (`turbomod 1.1.3`) | No |
 
 Examples:
 
@@ -96,7 +111,7 @@ $ sudo turbomod disable
 Turbo Boost disabled.
 ```
 
-After every change, Turbomod reads the setting back and only reports success if it really changed. If you forget `sudo`, it tells you how to re-run the command. Arguments it doesn't recognise, such as a mistyped `--persist`, are reported as errors instead of being ignored.
+After every change, Turbomod reads the setting back and only reports success if it really changed. If you forget `sudo`, it tells you how to re-run the command. Arguments it doesn't recognise, such as a mistyped `--persits`, are reported as errors instead of being ignored.
 
 ## Keeping your choice after a reboot
 
@@ -120,7 +135,7 @@ At each boot the service runs `turbomod restore`, which applies the saved settin
 
 To stop applying it at boot: `sudo systemctl disable turbomod-restore.service`.
 
-## How it works and what it changes
+## How it works, security, and logs
 
 Turbomod writes one value to one Linux kernel setting:
 
@@ -128,6 +143,11 @@ Turbomod writes one value to one Linux kernel setting:
 - `0` turns it **on**.
 
 That's all it changes. It doesn't touch other power settings, governors or frequency limits, and it has no background process. The kernel setting is root-only, which is why changes need `sudo`.
+
+For local troubleshooting, Turbomod records CR/LF-sanitized, symlink-safe diagnostic entries with `0600` owner-only permissions and automatic 5 MiB rotation:
+
+- Privileged (`sudo` / boot unit) runs: `/var/log/turbomod/turbomod.log`
+- Unprivileged (`status`) runs: `~/.local/state/turbomod/turbomod.log` (or `$XDG_STATE_HOME/turbomod/turbomod.log`)
 
 > **Note:** Some laptops' firmware or other power tools (TLP, power-profiles-daemon, thermald) may also manage Turbo Boost and can override Turbomod's setting. If the setting doesn't stick, check those tools.
 
@@ -151,7 +171,7 @@ Report problems on GitHub (github.com/TaliskerMan/turbomod) or email **chuck@nor
 
 | | |
 |---|---|
-| Website | nordheim.online |
+| Website | nordheim.online/turbomod/ |
 | Source code | github.com/TaliskerMan/turbomod |
 | License | GNU GPL v3 or later (no warranty) |
-| Copyright | © 2026 Chuck Talk, Nordheim Online, LLC |
+| Copyright | © 2026 Chuck Talk (chuck@nordheim.online), Nordheim Online, LLC |

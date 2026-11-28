@@ -208,7 +208,7 @@ const { html: bodyHtml, tocHtml } = injectHeadingIdsAndBuildToc(withCallouts);
 
 const cleanTitle = stripHtmlTags(meta.title || 'Turbomod');
 const cleanSubtitle = stripHtmlTags(meta.subtitle || 'Installation and User Guide');
-const cleanVersion = stripHtmlTags(meta.version || '1.1.2');
+const cleanVersion = stripHtmlTags(meta.version || '1.1.3');
 const cleanPlatforms = stripHtmlTags(meta.platforms || 'Linux (Intel CPUs with intel_pstate)');
 
 const documentHtml = `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -262,7 +262,13 @@ strong { color: var(--navy); }
 ${bodyHtml}
 </body></html>`;
 
-const browser = await chromium.launch();
+// Change Comment (2026-11-27, v1.1.3, CP-ChangeComments):
+// Fall back to system Google Chrome when Playwright's bundled browser cache is absent.
+const SYSTEM_CHROME = '/usr/bin/google-chrome';
+const launchOptions = fs.existsSync(SYSTEM_CHROME)
+  ? { executablePath: SYSTEM_CHROME }
+  : {};
+const browser = await chromium.launch(launchOptions);
 try {
   const page = await browser.newPage();
   await page.setContent(documentHtml, { waitUntil: 'load' });

@@ -3,7 +3,12 @@
 # Author: Chuck Talk, <chuck@nordheim.online>
 # Project: turbomod
 # Purpose: BATS test suite for turbomod command dispatch, privilege & sysfs
-#          guards, state persistence, write-back verification, and install.sh.
+#          guards, state persistence, write-back verification, local logging,
+#          and install.sh.
+#
+# Change Comment (2026-11-27, v1.1.3, CP-AutoIncrement / CP-Logging / CP-ChangeComments):
+# Updated version assertions to 1.1.3, isolated TURBOMOD_LOG_PATH inside TEST_TMP,
+# and added unit tests covering 0600 permissions, CR/LF sanitization, and symlink rejection.
 #
 # Run with:  bats tests/turbomod.bats
 
@@ -12,6 +17,8 @@ setup() {
     TEST_TMP="$(mktemp -d)"
     MOCK_TURBO="${TEST_TMP}/no_turbo"
     MOCK_STATE="${TEST_TMP}/state"
+    MOCK_LOG="${TEST_TMP}/logs/turbomod.log"
+    export TURBOMOD_LOG_PATH="${MOCK_LOG}"
 }
 
 teardown() {
@@ -27,13 +34,13 @@ teardown() {
 @test "--version prints version" {
     run "$SCRIPT" --version
     [ "$status" -eq 0 ]
-    [[ "$output" == *"turbomod 1.1.2"* ]]
+    [[ "$output" == *"turbomod 1.1.3"* ]]
 }
 
 @test "-v prints version" {
     run "$SCRIPT" -v
     [ "$status" -eq 0 ]
-    [[ "$output" == *"turbomod 1.1.2"* ]]
+    [[ "$output" == *"turbomod 1.1.3"* ]]
 }
 
 @test "--help prints usage and exits zero" {
@@ -138,6 +145,33 @@ teardown() {
     run "$SCRIPT" status now
     [ "$status" -eq 1 ]
     [[ "$output" == *"unexpected argument 'now'"* ]]
+}
+
+@test "local diagnostic log records events with 0600 permissions" {
+    printf '0\n' > "$MOCK_TURBO"
+    run env TURBOMOD_SYSFS_PATH="$MOCK_TURBO" "$SCRIPT" status
+    [ "$status" -eq 0 ]
+    [ -f "$MOCK_LOG" ]
+    [ "$(stat -c '%a' "$MOCK_LOG")" = "600" ]
+    grep -q '\[INFO\] Checked status: Turbo Boost is ON' "$MOCK_LOG"
+}
+
+@test "local diagnostic log sanitizes embedded newlines" {
+    run "$SCRIPT" $'bad\nforged'
+    [ "$status" -eq 1 ]
+    [ "$(wc -l < "$MOCK_LOG")" -eq 1 ]
+    grep -q 'Rejected unknown command '\''bad forged'\''' "$MOCK_LOG"
+}
+
+@test "local diagnostic log refuses to write through a symlink" {
+    mkdir -p "$(dirname "$MOCK_LOG")"
+    target="${TEST_TMP}/victim.txt"
+    printf 'keep\n' > "$target"
+    ln -s "$target" "$MOCK_LOG"
+    printf '0\n' > "$MOCK_TURBO"
+    run env TURBOMOD_SYSFS_PATH="$MOCK_TURBO" "$SCRIPT" status
+    [ "$status" -eq 0 ]
+    [ "$(cat "$target")" = "keep" ]
 }
 
 @test "install.sh points the boot unit at the PREFIX it installs to" {

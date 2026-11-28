@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Run ShellCheck on all scripts
-        run: shellcheck turbomod install.sh release.sh packaging/turbomod.bash-completion
+        run: shellcheck turbomod install.sh release.sh build_release.sh packaging/turbomod.bash-completion
 
       - name: Run BATS unit test suite
         run: |

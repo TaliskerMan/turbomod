@@ -1,4 +1,4 @@
-.TH TURBOMOD 1 "2026-11-15" "turbomod 1.1.2" "User Commands"
+.TH TURBOMOD 1 "2026-11-27" "turbomod 1.1.3" "User Commands"
 .SH NAME
 turbomod \- moderate Intel Turbo Boost on Linux (intel_pstate)
 .SH SYNOPSIS
@@ -64,11 +64,18 @@ The kernel control file.
 .TP
 .I /etc/turbomod/state
 The saved persistent state (\fBenable\fR or \fBdisable\fR).
+.TP
+.I /var/log/turbomod/turbomod.log
+Owner-only (\fB0600\fR), 5 MiB rotated diagnostic log for privileged invocations.
+.TP
+.I ~/.local/state/turbomod/turbomod.log
+Owner-only (\fB0600\fR), 5 MiB rotated diagnostic log for unprivileged invocations
+(respects \fBXDG_STATE_HOME\fR).
 .SH EXAMPLES
 .TP
 Disable Turbo Boost and remember it across reboots:
 .B sudo turbomod disable --persist
 .SH AUTHOR
-Chuck Talk (Nordheim Online).
+Chuck Talk <chuck@nordheim.online>, Nordheim Online, LLC.
 .SH LICENSE
 GNU General Public License, version 3 or later. There is NO WARRANTY.

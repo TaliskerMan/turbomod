@@ -14,13 +14,18 @@
 # Scope: this tool targets the Intel P-State driver only. AMD systems and Intel
 # systems using the acpi-cpufreq driver are not supported.
 #
+# Change Comment (2026-11-27, v1.1.3, CP-AutoIncrement / CP-Logging / CP-ChangeComments):
+# Incremented release version to 1.1.3 and added owner-only (0600), 5 MiB rotated,
+# CR/LF-sanitized, symlink-safe local diagnostic logging to support troubleshooting.
+#
 # Copyright (C) 2026 Chuck Talk <chuck@nordheim.online>
 # Licensed under the GNU General Public License, version 3 or later. See LICENSE.
 
 set -euo pipefail
 
-readonly VERSION="1.1.2"
+readonly VERSION="1.1.3"
 readonly RESTORE_SERVICE_NAME="turbomod-restore.service"
+readonly MAX_LOG_BYTES=5242880
 
 # Path to the sysfs entry controlling Intel Turbo Boost in the intel_pstate driver.
 # Writing "0" to this file enables Turbo Boost (no_turbo=0).
@@ -36,10 +41,54 @@ readonly STATE_FILE="${TURBOMOD_STATE_PATH:-/etc/turbomod/state}"
 # Effective UID check (overridable via TURBOMOD_EUID in isolated bats tests).
 readonly EFFECTIVE_UID="${TURBOMOD_EUID:-${EUID}}"
 
+# Local diagnostic log path (root writes to /var/log/turbomod/turbomod.log,
+# unprivileged users write under XDG_STATE_HOME; overridable via TURBOMOD_LOG_PATH).
+if [[ -n "${TURBOMOD_LOG_PATH:-}" ]]; then
+    DEFAULT_LOG_FILE="${TURBOMOD_LOG_PATH}"
+elif [[ "${EFFECTIVE_UID}" -eq 0 ]]; then
+    DEFAULT_LOG_FILE="/var/log/turbomod/turbomod.log"
+else
+    DEFAULT_LOG_FILE="${XDG_STATE_HOME:-${HOME:-/tmp}/.local/state}/turbomod/turbomod.log"
+fi
+readonly LOG_FILE="${DEFAULT_LOG_FILE}"
+
+# Writes a CR/LF-sanitized timestamped diagnostic entry to LOG_FILE with 0600
+# owner-only permissions, symlink protection, and 5 MiB single-backup rotation.
+# Best-effort: never aborts the requested command if the filesystem is read-only.
+#   $1 = severity level ("INFO", "WARN", or "ERROR")
+#   $2 = diagnostic message text
+log_event() {
+    local level="$1"
+    local raw_msg="$2"
+    local clean_msg log_dir file_size timestamp
+    clean_msg="${raw_msg//$'\r'/ }"
+    clean_msg="${clean_msg//$'\n'/ }"
+    log_dir="$(dirname "${LOG_FILE}")"
+    if ! mkdir -p "${log_dir}" 2>/dev/null; then
+        return 0
+    fi
+    chmod 0700 "${log_dir}" 2>/dev/null || true
+    if [[ -L "${LOG_FILE}" ]]; then
+        return 0
+    fi
+    if [[ -f "${LOG_FILE}" ]]; then
+        file_size="$(wc -c < "${LOG_FILE}" 2>/dev/null || echo 0)"
+        if [[ "${file_size}" -ge "${MAX_LOG_BYTES}" ]]; then
+            mv -f -- "${LOG_FILE}" "${LOG_FILE}.1" 2>/dev/null || true
+        fi
+    fi
+    timestamp="$(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || echo 'unknown-time')"
+    if ( umask 0177 && printf '[%s] [%s] %s\n' "${timestamp}" "${level}" "${clean_msg}" >> "${LOG_FILE}" ) 2>/dev/null; then
+        chmod 0600 "${LOG_FILE}" 2>/dev/null || true
+    fi
+    return 0
+}
+
 # Verify that the Intel P-State driver is active and the control file exists.
 # Exits with an error if it is not, since every action depends on it.
 require_driver() {
     if [[ ! -f "${TURBO_FILE}" ]]; then
+        log_event "ERROR" "Intel P-State driver control file missing: ${TURBO_FILE}"
         echo "Error: Intel P-State driver not found. (${TURBO_FILE} is missing)" >&2
         echo "turbomod supports the intel_pstate driver only." >&2
         exit 1
@@ -48,9 +97,11 @@ require_driver() {
 }
 
 # Ensure the script is running as root before attempting a sysfs write.
+#   $1 = subcommand name being attempted
 require_root() {
     local subcmd="${1:-<command>}"
     if [[ "${EFFECTIVE_UID}" -ne 0 ]]; then
+        log_event "WARN" "Rejected unprivileged '${subcmd}' invocation (EUID=${EFFECTIVE_UID})"
         echo "Error: Modifying Turbo Boost requires administrative privileges." >&2
         echo "Run: sudo $0 ${subcmd}" >&2
         exit 1
@@ -65,10 +116,13 @@ check_status() {
     local current_value
     current_value="$(cat "${TURBO_FILE}")"
     if [[ "${current_value}" == "0" ]]; then
+        log_event "INFO" "Checked status: Turbo Boost is ON (no_turbo=0)"
         echo "Turbo Boost is currently ON"
     elif [[ "${current_value}" == "1" ]]; then
+        log_event "INFO" "Checked status: Turbo Boost is OFF (no_turbo=1)"
         echo "Turbo Boost is currently OFF"
     else
+        log_event "WARN" "Checked status: unrecognized no_turbo value (${current_value})"
         echo "Turbo Boost state unknown (${current_value})"
     fi
     return 0
@@ -77,10 +131,12 @@ check_status() {
 # Persists the desired state ("enable"/"disable") to STATE_FILE so the systemd
 # unit can re-apply it after a reboot. Best-effort: warns but does not fail the
 # command if the state directory cannot be written.
+#   $1 = desired persistent state ("enable" or "disable")
 save_state() {
     local desired="$1"
     if mkdir -p "$(dirname "${STATE_FILE}")" 2>/dev/null && \
        printf '%s\n' "${desired}" > "${STATE_FILE}" 2>/dev/null; then
+        log_event "INFO" "Saved persistent boot state '${desired}' to ${STATE_FILE}"
         echo "Saved '${desired}' as the boot state (${STATE_FILE})."
         if command -v systemctl >/dev/null 2>&1 && \
            systemctl is-enabled --quiet "${RESTORE_SERVICE_NAME}" 2>/dev/null; then
@@ -90,6 +146,7 @@ save_state() {
             echo "  sudo systemctl enable ${RESTORE_SERVICE_NAME}"
         fi
     else
+        log_event "WARN" "Failed to write persistent boot state to ${STATE_FILE}"
         echo "Warning: could not write ${STATE_FILE}; state will not persist across reboots." >&2
     fi
     return 0
@@ -109,10 +166,12 @@ apply_turbo() {
     fi
     actual="$(cat "${TURBO_FILE}")"
     if [[ "${actual}" != "${target}" ]]; then
+        log_event "ERROR" "Write verification failed: expected no_turbo='${target}', got '${actual}'"
         echo "Error: write was not applied (no_turbo is '${actual}', expected '${target}')." >&2
         echo "Your firmware or HWP configuration may be overriding this setting." >&2
         exit 1
     fi
+    log_event "INFO" "Turbo Boost ${label} (no_turbo=${target})"
     echo "Turbo Boost ${label}."
     return 0
 }
@@ -140,6 +199,7 @@ restore_state() {
     require_root restore
     require_driver
     if [[ ! -f "${STATE_FILE}" ]]; then
+        log_event "INFO" "Restore skipped: ${STATE_FILE} not present"
         echo "No saved state to restore (${STATE_FILE} not present)."
         exit 0
     fi
@@ -149,6 +209,7 @@ restore_state() {
         enable)  apply_turbo "0" "enabled" ;;
         disable) apply_turbo "1" "disabled" ;;
         *)
+            log_event "ERROR" "Restore failed: unrecognized saved state '${desired}' in ${STATE_FILE}"
             echo "Error: unrecognized saved state '${desired}' in ${STATE_FILE}." >&2
             exit 1
             ;;
@@ -199,6 +260,7 @@ shift
 case "${COMMAND}" in
     enable|disable|status|restore|-v|--version|-h|--help) ;;
     *)
+        log_event "WARN" "Rejected unknown command '${COMMAND}'"
         echo "Unknown command: ${COMMAND}" >&2
         show_help
         exit 1
@@ -210,12 +272,14 @@ for arg in "$@"; do
             case "${COMMAND}" in
                 enable|disable) PERSIST=1 ;;
                 *)
+                    log_event "WARN" "Rejected --persist with '${COMMAND}'"
                     echo "Error: --persist only applies to enable and disable." >&2
                     exit 1
                     ;;
             esac
             ;;
         *)
+            log_event "WARN" "Rejected unexpected argument '${arg}' for '${COMMAND}'"
             echo "Error: unexpected argument '${arg}'." >&2
             show_help >&2
             exit 1
